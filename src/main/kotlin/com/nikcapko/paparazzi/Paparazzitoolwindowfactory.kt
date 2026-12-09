@@ -192,7 +192,11 @@ class PaparazziPanel(private val project: Project) : JPanel(BorderLayout()), Dat
     // Дерево
     // ------------------------------------------------------------------
 
-    private fun updateTreeStructure(tests: List<PaparazziTest>) {
+    private fun updateTreeStructure(allTests: List<PaparazziTest>) {
+
+        // 🆕 Учитываем активные фильтры, чтобы при обновлении/переиндексации
+        // не показывать весь список, если в поле поиска есть текст.
+        val tests = allTests.filter { matchesCurrentFilters(it) }
 
         val expandedPaths = TreeUtil.collectExpandedPaths(tree)
         val selectedPaths = tree.selectionPaths
@@ -326,35 +330,39 @@ class PaparazziPanel(private val project: Project) : JPanel(BorderLayout()), Dat
 
         root.removeAllChildren()
 
-        // 🆕 Двойная фильтрация: по тексту И по статусу
-        val tests = registry.allTests.filter { test ->
-            val matchesText = if (filterText.isEmpty()) true else test.matchesFilter(filterText)
-            val matchesStatus = if (showOnlyFailed) registry.getStatus(test) == TestStatus.FAILED else true
+        // 🆕 Пересобираем служебные мапы, иначе после перестройки
+        // инкрементальное обновление (updateTreeStructure/updateNode) работало бы
+        // с узлами, которых уже нет в дереве.
+        testNodes.clear()
+        classNodes.clear()
+        moduleNodes.clear()
 
-            matchesText && matchesStatus
-        }
+        // 🆕 Двойная фильтрация: по тексту И по статусу
+        val tests = registry.allTests.filter { matchesCurrentFilters(it) }
 
         // groupBy автоматически исключит модули и классы, в которых не осталось тестов после фильтрации!
         tests.groupBy { it.gradleModulePath }.forEach { (module, moduleTests) ->
             val moduleNode = DefaultMutableTreeNode(module)
+            moduleNodes[module] = moduleNode
+
             moduleTests.groupBy { it.fqClassName }.forEach { (fqClass, classTests) ->
                 val classNode = DefaultMutableTreeNode(fqClass.substringAfterLast('.'))
+                classNodes["$module:$fqClass"] = classNode
+
                 classTests.forEach { test ->
-                    classNode.add(DefaultMutableTreeNode(test))
+                    val testNode = DefaultMutableTreeNode(test)
+                    testNodes[test] = testNode
+                    classNode.add(testNode)
                 }
                 moduleNode.add(classNode)
             }
             root.add(moduleNode)
         }
 
-        treeModel.reload()
+        sortAll()
 
-        // Если включен фильтр "Только упавшие", имеет смысл сразу развернуть всё, чтобы ошибки были видны
-        if (showOnlyFailed) {
-            TreeUtil.expandAll(tree)
-        } else {
-            TreeUtil.expandAll(tree) // Или можно сохранить состояние раскрытия, как было раньше
-        }
+        // Разворачиваем всё, чтобы отфильтрованные тесты были сразу видны
+        TreeUtil.expandAll(tree)
 
         val pathsToSelect = mutableListOf<TreePath>()
         selectedTests.forEach { test ->
@@ -386,6 +394,13 @@ class PaparazziPanel(private val project: Project) : JPanel(BorderLayout()), Dat
     private fun onFilterChanged() {
         filterText = searchField.text.trim()
         rebuildTree()
+    }
+
+    /** Проверяет, проходит ли тест через активные фильтры (текст + "только упавшие"). */
+    private fun matchesCurrentFilters(test: PaparazziTest): Boolean {
+        val matchesText = filterText.isEmpty() || test.matchesFilter(filterText)
+        val matchesStatus = !showOnlyFailed || registry.getStatus(test) == TestStatus.FAILED
+        return matchesText && matchesStatus
     }
 
     private fun PaparazziTest.matchesFilter(filter: String): Boolean {
