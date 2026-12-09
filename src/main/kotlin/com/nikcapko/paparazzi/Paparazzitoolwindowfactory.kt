@@ -8,6 +8,7 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.wm.ToolWindow
 import com.intellij.openapi.wm.ToolWindowFactory
 import com.intellij.ui.*
+import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTabbedPane
 import com.intellij.ui.content.ContentFactory
@@ -28,6 +29,7 @@ import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.DefaultTreeModel
 import javax.swing.tree.TreeNode
 import javax.swing.tree.TreePath
+import kotlin.math.roundToInt
 
 // ---------------------------------------------------------------------------
 // Factory: регистрируется в plugin.xml
@@ -74,6 +76,23 @@ class PaparazziPanel(private val project: Project) : JPanel(BorderLayout()), Dat
     private val deltaPanel = JPanel(BorderLayout())
 
     private var scaleFactor = 0.5  // коэффициент масштаба по умолчанию (50%)
+
+    // ----- Zoom controls -----
+    private val zoomLabel = JBLabel("${(scaleFactor * 100).roundToInt()}%").apply {
+        toolTipText = "Preview scale"
+    }
+
+    private val zoomInAction = object : AnAction("Zoom In", "Zoom in preview", AllIcons.General.ZoomIn) {
+        override fun actionPerformed(e: AnActionEvent) = updateScale(scaleFactor * ZOOM_STEP)
+    }
+
+    private val zoomOutAction = object : AnAction("Zoom Out", "Zoom out preview", AllIcons.General.ZoomOut) {
+        override fun actionPerformed(e: AnActionEvent) = updateScale(scaleFactor / ZOOM_STEP)
+    }
+
+    private val actualSizeAction = object : AnAction("Actual Size", "Reset preview scale to 100%", AllIcons.General.ActualZoom) {
+        override fun actionPerformed(e: AnActionEvent) = updateScale(1.0)
+    }
 
     // ----- Search -----
     private var filterText = ""
@@ -145,23 +164,18 @@ class PaparazziPanel(private val project: Project) : JPanel(BorderLayout()), Dat
             addTab("Delta", deltaPanel)
         }
 
+        val previewPanel = JPanel(BorderLayout()).apply {
+            add(createZoomPanel(), BorderLayout.NORTH)
+            add(previewTabs, BorderLayout.CENTER)
+        }
+
         val splitter = JBSplitter(false, 0.4f).apply {
             firstComponent = leftPanel
-            secondComponent = previewTabs
+            secondComponent = previewPanel
         }
 
         add(toolbar.component, BorderLayout.NORTH)
         add(splitter, BorderLayout.CENTER)
-
-        val scaleSlider = JSlider(25, 100, (scaleFactor * 100).toInt())
-        scaleSlider.majorTickSpacing = 25
-        scaleSlider.minorTickSpacing = 5
-        scaleSlider.paintTicks = true
-        scaleSlider.paintLabels = true
-        scaleSlider.addChangeListener {
-            scaleFactor = scaleSlider.value / 100.0
-            onSelectionChanged()
-        }
 
         deltaPanel.isVisible = false
 
@@ -417,6 +431,35 @@ class PaparazziPanel(private val project: Project) : JPanel(BorderLayout()), Dat
     // Превью
     // ------------------------------------------------------------------
 
+    private fun createZoomPanel(): JComponent {
+        val group = DefaultActionGroup().apply {
+            add(zoomOutAction)
+            add(actualSizeAction)
+            add(zoomInAction)
+        }
+
+        val toolbar = ActionManager.getInstance()
+            .createActionToolbar("PaparazziZoomToolbar", group, true)
+            .apply {
+                targetComponent = this@PaparazziPanel
+            }
+
+        return JPanel(FlowLayout(FlowLayout.RIGHT, 4, 0)).apply {
+            border = BorderFactory.createEmptyBorder(2, 4, 2, 4)
+            add(zoomLabel)
+            add(toolbar.component)
+        }
+    }
+
+    private fun updateScale(newScale: Double) {
+        val clamped = newScale.coerceIn(MIN_SCALE, MAX_SCALE)
+        if (clamped == scaleFactor) return
+
+        scaleFactor = clamped
+        zoomLabel.text = "${(scaleFactor * 100).roundToInt()}%"
+        onSelectionChanged()
+    }
+
     private fun onSelectionChanged() {
         referencePanel.removeAll()
         referencePanel.repaint()
@@ -520,9 +563,7 @@ class PaparazziPanel(private val project: Project) : JPanel(BorderLayout()), Dat
         scrollPane.addMouseWheelListener { e ->
             if (e.isControlDown) {
                 val delta = if (e.preciseWheelRotation < 0) 1.1 else 0.9
-                scaleFactor = (scaleFactor * delta).coerceIn(0.1, 3.0)
-
-                onSelectionChanged()
+                updateScale(scaleFactor * delta)
                 e.consume()
             }
         }
@@ -577,6 +618,14 @@ class PaparazziPanel(private val project: Project) : JPanel(BorderLayout()), Dat
         scrollPane.verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED
         scrollPane.preferredSize = Dimension(1200, 400)
 
+        scrollPane.addMouseWheelListener { e ->
+            if (e.isControlDown) {
+                val delta = if (e.preciseWheelRotation < 0) 1.1 else 0.9
+                updateScale(scaleFactor * delta)
+                e.consume()
+            }
+        }
+
         return scrollPane
     }
 
@@ -601,6 +650,12 @@ class PaparazziPanel(private val project: Project) : JPanel(BorderLayout()), Dat
         return ActionManager.getInstance()
             .createActionToolbar("PaparazziToolbar", group, true)
             .also { it.targetComponent = this }
+    }
+
+    companion object {
+        private const val ZOOM_STEP = 1.25
+        private const val MIN_SCALE = 0.1
+        private const val MAX_SCALE = 3.0
     }
 }
 
