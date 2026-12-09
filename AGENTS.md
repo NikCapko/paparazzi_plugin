@@ -27,12 +27,13 @@ The plugin provides:
 
 ### Core Components
 
-#### 1. Indexing Layer (`PaparazziIndexer.kt`)
-- Scans Kotlin test files at project startup and on manual refresh
-- Uses `ReadAction.nonBlocking()` for non-blocking PSI access
+#### 1. Indexing Layer (`Paparazziindexer.kt`)
+- Lazily scans Kotlin test files when the tool window is first opened, or on manual refresh; no full scan at project startup
+- Waits for smart mode (`DumbService`) before reading indexes; never scans while IDE is indexing
+- Uses short per-file `ReadAction`s instead of one long project-wide read lock
 - Extracts test metadata: FQCN, method name, module path, line number
 - Detects tests by checking inheritance from `PaparazziBaseTest`
-- Implements debounced re-indexing (300ms delay)
+- Updates incrementally from `BulkFileListener` VFS events, debounced (500 ms); project-level state lives in `PaparazziIndexService`
 
 #### 2. Data Model (`PaparazziTest.kt`)
 ```kotlin

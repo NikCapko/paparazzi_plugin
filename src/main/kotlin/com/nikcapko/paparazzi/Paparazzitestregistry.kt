@@ -142,6 +142,35 @@ class PaparazziTestRegistry {
         listeners.forEach { it(newTests) }
     }
 
+    /**
+     * Инкрементальное обновление: заменяет тесты для набора изменённых файлов
+     * одним пакетом (один вызов листенеров, а не N).
+     * Вызывается только на EDT.
+     */
+    fun updateTestsFromFiles(updates: Map<Path, List<PaparazziTest>>) {
+        if (updates.isEmpty()) return
+
+        val remaining = tests.filterNot { it.sourceFile in updates.keys }
+        val added = updates.values.flatten()
+
+        // Нечего обновлять: затронутые файлы не содержали тестов и новых тоже нет
+        if (remaining.size == tests.size && added.isEmpty()) return
+
+        val keepIds = remaining.map { it.id }.toSet() + added.map { it.id }
+        // Статусы удалённых тестов чистим, статусы существующих сохраняем
+        statusMap.keys.retainAll(keepIds)
+
+        tests.clear()
+        tests.addAll(remaining)
+        tests.addAll(added)
+
+        added.forEach { test ->
+            statusMap.putIfAbsent(test.id, TestStatus.UNKNOWN)
+        }
+
+        listeners.forEach { it(allTests) }
+    }
+
     fun setStatus(test: PaparazziTest, status: TestStatus) {
         statusMap[test.id] = status
         statusListeners.forEach { it(test) }

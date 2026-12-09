@@ -40,6 +40,10 @@ class PaparazziToolWindowFactory : ToolWindowFactory {
         val content = ContentFactory.getInstance()
             .createContent(panel, "", false)
         toolWindow.contentManager.addContent(content)
+
+        // Первичная индексация — лениво, при первом открытии панели,
+        // а не при старте проекта. Внутри учтён smart mode.
+        PaparazziIndexService.getInstance(project).reindexNow()
     }
 }
 
