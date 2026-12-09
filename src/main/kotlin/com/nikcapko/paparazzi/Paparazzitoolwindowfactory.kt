@@ -74,6 +74,10 @@ class PaparazziPanel(private val project: Project) : JPanel(BorderLayout()), Dat
     // ----- Preview Panels -----
     private val referencePanel = JPanel(BorderLayout())
     private val deltaPanel = JPanel(BorderLayout())
+    private val previewTabs = JBTabbedPane().apply {
+        addTab("Reference", referencePanel)
+    }
+    private var deltaTabVisible = false
 
     private var scaleFactor = 0.5  // коэффициент масштаба по умолчанию (50%)
 
@@ -143,6 +147,12 @@ class PaparazziPanel(private val project: Project) : JPanel(BorderLayout()), Dat
                 } else {
                     updateNode(test)
                 }
+
+                val selected = (tree.lastSelectedPathComponent as? DefaultMutableTreeNode)
+                    ?.userObject as? PaparazziTest
+                if (selected == null || selected == test) {
+                    onSelectionChanged()
+                }
             }
         }
 
@@ -159,11 +169,6 @@ class PaparazziPanel(private val project: Project) : JPanel(BorderLayout()), Dat
             add(JBScrollPane(tree), BorderLayout.CENTER)
         }
 
-        val previewTabs = JBTabbedPane().apply {
-            addTab("Reference", referencePanel)
-            addTab("Delta", deltaPanel)
-        }
-
         val previewPanel = JPanel(BorderLayout()).apply {
             add(createZoomPanel(), BorderLayout.NORTH)
             add(previewTabs, BorderLayout.CENTER)
@@ -176,8 +181,6 @@ class PaparazziPanel(private val project: Project) : JPanel(BorderLayout()), Dat
 
         add(toolbar.component, BorderLayout.NORTH)
         add(splitter, BorderLayout.CENTER)
-
-        deltaPanel.isVisible = false
 
         // Привязываем popup menu к дереву
         val contextGroup = ActionManager.getInstance()
@@ -460,15 +463,29 @@ class PaparazziPanel(private val project: Project) : JPanel(BorderLayout()), Dat
         onSelectionChanged()
     }
 
+    private fun setDeltaTabVisible(visible: Boolean) {
+        if (visible == deltaTabVisible) return
+        deltaTabVisible = visible
+
+        if (visible) {
+            previewTabs.addTab("Delta", deltaPanel)
+        } else {
+            val index = previewTabs.indexOfComponent(deltaPanel)
+            if (index >= 0) previewTabs.removeTabAt(index)
+        }
+    }
+
     private fun onSelectionChanged() {
         referencePanel.removeAll()
         referencePanel.repaint()
         deltaPanel.removeAll()
         deltaPanel.repaint()
 
-        val node = tree.lastSelectedPathComponent as? DefaultMutableTreeNode ?: return
-        val test = node.userObject as? PaparazziTest ?: return
-        val projectRoot = Paths.get(project.basePath ?: return)
+        val node = tree.lastSelectedPathComponent as? DefaultMutableTreeNode
+            ?: return setDeltaTabVisible(false)
+        val test = node.userObject as? PaparazziTest
+            ?: return setDeltaTabVisible(false)
+        val projectRoot = Paths.get(project.basePath ?: return setDeltaTabVisible(false))
 
         val refs = test.referenceSnapshots(projectRoot)
         if (refs.isNotEmpty()) {
@@ -486,6 +503,7 @@ class PaparazziPanel(private val project: Project) : JPanel(BorderLayout()), Dat
         }
 
         if (registry.getStatus(test) == TestStatus.FAILED) {
+            setDeltaTabVisible(true)
             deltaPanel.removeAll()
             val diffs = test.loadFailureDiffs(projectRoot)
 
@@ -494,14 +512,12 @@ class PaparazziPanel(private val project: Project) : JPanel(BorderLayout()), Dat
                 val labels = diffs.map { it.second }
 
                 deltaPanel.add(createScrollableImagePanelWithLabels(images, labels, scaleFactor))
-                deltaPanel.isVisible = true
             } else {
                 deltaPanel.add(JLabel("No diff images found", SwingConstants.CENTER))
-                deltaPanel.isVisible = true
             }
         } else {
+            setDeltaTabVisible(false)
             deltaPanel.removeAll()
-            deltaPanel.isVisible = false
         }
 
         deltaPanel.revalidate()
