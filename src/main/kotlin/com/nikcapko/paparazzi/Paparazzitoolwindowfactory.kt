@@ -174,7 +174,7 @@ class PaparazziPanel(private val project: Project) : JPanel(BorderLayout()), Dat
             add(previewTabs, BorderLayout.CENTER)
         }
 
-        val splitter = JBSplitter(false, 0.4f).apply {
+        val splitter = JBSplitter(false, 0.25f).apply {
             firstComponent = leftPanel
             secondComponent = previewPanel
         }
@@ -572,7 +572,7 @@ class PaparazziPanel(private val project: Project) : JPanel(BorderLayout()), Dat
             container.add(columnPanel)
         }
 
-        val scrollPane = JScrollPane(container)
+        val scrollPane = JBScrollPane(container)
         scrollPane.horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED
         scrollPane.verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED
         scrollPane.preferredSize = Dimension(1200, 500)
@@ -629,7 +629,7 @@ class PaparazziPanel(private val project: Project) : JPanel(BorderLayout()), Dat
             container.add(Box.createVerticalStrut(10)) // расстояние между скриншотами
         }
 
-        val scrollPane = JScrollPane(container)
+        val scrollPane = JBScrollPane(container)
         scrollPane.horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED
         scrollPane.verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED
         scrollPane.preferredSize = Dimension(1200, 400)
