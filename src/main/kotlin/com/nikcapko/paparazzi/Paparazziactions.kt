@@ -20,9 +20,8 @@ abstract class BasePaparazziAction : AnAction() {
         if (!fromDataKey.isNullOrEmpty()) return fromDataKey
 
         // Fallback: ищем Tree в компонентах (для toolbar)
-        val tree = e.getData(PlatformDataKeys.CONTEXT_COMPONENT)
-            ?.let { findTree(it as? Container) }
-            ?: return emptyList()
+        val contextComponent = e.getData(PlatformDataKeys.CONTEXT_COMPONENT) as? Container ?: return emptyList()
+        val tree = findTree(contextComponent) ?: return emptyList()
 
         return tree.selectionPaths
             ?.mapNotNull { path ->
@@ -34,6 +33,8 @@ abstract class BasePaparazziAction : AnAction() {
 
     private fun findTree(container: Container?): Tree? {
         container ?: return null
+        // Контекстным компонентом для toolbar может быть само дерево
+        if (container is Tree) return container
         for (comp in container.components) {
             if (comp is Tree) return comp
             if (comp is Container) {
@@ -85,9 +86,17 @@ class RunAllTestsAction : AnAction() {
 class ReRecordAction : BasePaparazziAction() {
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return
+        // Перезаписываем только явно выбранные тесты.
+        // Никакого фолбэка на «все тесты модуля» — иначе одно нажатие
+        // перезаписывает эталоны всего модуля.
         val tests = selectedTests(e)
         if (tests.isEmpty()) return
         PaparazziGradleRunner.reRecord(project, tests)
+    }
+
+    override fun update(e: AnActionEvent) {
+        // Доступно только когда выбран хотя бы один тест в дереве
+        e.presentation.isEnabled = selectedTests(e).isNotEmpty()
     }
 }
 
