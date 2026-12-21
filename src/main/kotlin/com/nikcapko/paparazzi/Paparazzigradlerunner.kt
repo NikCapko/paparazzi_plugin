@@ -23,7 +23,7 @@ object PaparazziGradleRunner {
         tests.groupBy { it.gradleModulePath }.forEach { (_, moduleTests) ->
             // Формируем аргументы --tests для каждого теста
             val testArgs = moduleTests.joinToString(" ") { test ->
-                "--tests \"${test.fqClassName}.${test.methodName}\""
+                "--tests \"${testFilterPattern(test)}\""
             }
 
             run(
@@ -82,7 +82,7 @@ object PaparazziGradleRunner {
 
         tests.groupBy { it.gradleModulePath }.forEach { (_, moduleTests) ->
             val testArgs = moduleTests.joinToString(" ") { test ->
-                "--tests \"${test.fqClassName}.${test.methodName}\""
+                "--tests \"${testFilterPattern(test)}\""
             }
 
             run(
@@ -92,6 +92,16 @@ object PaparazziGradleRunner {
                 extraArgs = testArgs
             )
         }
+    }
+
+    /**
+     * Шаблон для --tests.
+     * У JUnit4-параметризованных тестов имя метода в отчёте выглядит как method[0], method[1],
+     * поэтому без "[*]" фильтр не находит ни одного теста.
+     */
+    private fun testFilterPattern(test: PaparazziTest): String {
+        val base = "${test.fqClassName}.${test.methodName}"
+        return if (test.useParametrized) "$base[*]" else base
     }
 
     private fun run(

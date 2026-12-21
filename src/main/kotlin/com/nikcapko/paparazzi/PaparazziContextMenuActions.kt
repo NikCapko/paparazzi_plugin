@@ -133,6 +133,7 @@ class CopyGradleCommandAction : BasePaparazziContextAction() {
                     append(test.fqClassName)
                     append(".")
                     append(test.methodName)
+                    if (test.useParametrized) append("[*]")
                     append("\"")
                 }
                 append(" ")

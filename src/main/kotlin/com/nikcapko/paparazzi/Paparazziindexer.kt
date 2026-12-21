@@ -434,8 +434,7 @@ object PaparazziIndexer {
                         gradleModulePath = resolveGradleModulePath(ktClass),
                         sourceFile = psiFile.virtualFile?.toNioPath() ?: java.nio.file.Paths.get(""),
                         lineNumber = lineNumber,
-                        useParametrized = ktClass.annotationEntries.firstOrNull()?.text?.contains("Parameterized")
-                            ?: false
+                        useParametrized = ktClass.annotationEntries.any { it.text.contains("Parameterized") }
                     )
                 }
         }
